@@ -1,4 +1,4 @@
-# GCP Cloud Run functions · Cloud Run jobs · Cloud Run services
+# GCP Cloud Run
 
 Hands-on lab for the **Cloud Run & Cloud Run Functions** session.
 You will build a complete **ingest → transform → visualize** pipeline with the three flavours of Cloud Run. Along the way you will hit **5 challenges** 🧩: each one appears right at the step where you need it, and you must solve it before moving on.
