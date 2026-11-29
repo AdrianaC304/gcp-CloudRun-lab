@@ -37,13 +37,34 @@ def clean_row(row: dict) -> dict | None:
     Test it locally with:  python -m pytest tests/
     ------------------------------------------------------------------
     """
+    # 1. Empty product -> drop ("   " also counts as empty)
+    product = (row.get("product") or "").strip()
+    if not product:
+        return None
+
+    # 3. Normalise the country: " es" -> "ES". Drop it if it isn't 2 letters.
+    country = (row.get("country") or "").strip().upper()
+    if len(country) != 2 or not country.isalpha():
+        return None
+
+    # 4. Numbers that can't be converted ("abc", "") -> drop, don't crash
+    try:
+        quantity = int(row["quantity"])
+        unit_price = float(row["unit_price"])
+    except (ValueError, TypeError):
+        return None
+
+    # 2. Quantity or price <= 0 -> drop
+    if quantity <= 0 or unit_price <= 0:
+        return None
+
     return {
         "order_id": row["order_id"],
         "order_date": row["order_date"],
-        "country": row["country"],
-        "product": row["product"],
-        "quantity": int(row["quantity"]),
-        "unit_price": float(row["unit_price"]),
+        "country": country,
+        "product": product,
+        "quantity": quantity,
+        "unit_price": unit_price,
     }
 
 

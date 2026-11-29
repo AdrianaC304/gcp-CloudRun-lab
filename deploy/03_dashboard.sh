@@ -14,7 +14,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --region="$REGION" \
   --service-account="$DASH_SA" \
   --set-env-vars="PROJECT_ID=${PROJECT_ID},REGION=${REGION},JOB_NAME=${JOB_NAME},APP_VERSION=${VERSION}" \
-  --allow-unauthenticated \
+  --no-invoker-iam-check \
   --min-instances=0 \
   --max-instances=2 \
   --memory=1Gi

@@ -28,16 +28,48 @@ You will build a complete **ingest → transform → visualize** pipeline with t
 
 ## 0. Before you start
 
+You will work from **Visual Studio Code** on your own computer: you edit the code there and run every command in its integrated terminal.
+
+### 0.1 What you need
+
 - A Google Cloud project **with billing enabled**. The lab fits comfortably within the free tier if you do the clean-up at the end (step 7).
-- Use **Cloud Shell** (the `>_` button at the top right of the console): it already includes `gcloud`, `bq`, `git` and Python.
+- [**Visual Studio Code**](https://code.visualstudio.com/) with the **Python** extension (`ms-python.python`).
+- [**Git**](https://git-scm.com/downloads).
+- [**Python 3.12**](https://www.python.org/downloads/) (3.10 or newer works).
+- [**Google Cloud CLI**](https://cloud.google.com/sdk/docs/install): it installs `gcloud` and `bq`.
+
+> 🪟 **Windows:** the scripts are written in Bash. Use [WSL](https://learn.microsoft.com/windows/wsl/install) (recommended, with the VS Code **WSL** extension) or **Git Bash** as the terminal in VS Code. On macOS and Linux the default terminal works.
+
+### 0.2 Open the project in VS Code
 
 ```bash
-gcloud config set project YOUR_PROJECT_ID
 git clone https://github.com/<user>/gcp-cloud-run-lab.git
-cd gcp-cloud-run-lab
+code gcp-cloud-run-lab
 ```
 
-> Run **all** commands from the repo root folder. If you open another terminal, reload the variables with `source setup/00_env.sh`.
+Or in VS Code: **File → Open Folder…** and choose the `gcp-cloud-run-lab` folder.
+Open the integrated terminal with **Terminal → New Terminal** (`` Ctrl+` ``). It starts in the repo root.
+
+### 0.3 Log in to Google Cloud
+
+```bash
+gcloud auth login                        # opens the browser: log in with your Google account
+gcloud config set project YOUR_PROJECT_ID
+gcloud config list                       # check that account and project are correct
+```
+
+### 0.4 Create a Python virtual environment
+
+You will use it to run the tests in Challenge 1.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate                # Windows (Git Bash): source .venv/Scripts/activate
+```
+
+When VS Code asks *"We noticed a new environment has been created…"*, click **Yes** so it uses `.venv`. You can also choose it with **Ctrl+Shift+P → Python: Select Interpreter**.
+
+> Run **all** commands from the repo root folder in the VS Code terminal. Every time you open a new terminal, reload the variables with `source setup/00_env.sh` (and `source .venv/bin/activate`).
 
 ---
 
@@ -66,17 +98,28 @@ gcloud storage cp data/orders_week1.csv gs://$LANDING_BUCKET/
 Wait ~30 seconds and check that the data has arrived:
 
 ```bash
-bq query --nouse_legacy_sql 'SELECT COUNT(*) AS rows FROM lab.orders_raw'
+bq query --nouse_legacy_sql 'SELECT COUNT(*) AS total_rows FROM lab.orders_raw'
 gcloud functions logs read $FUNCTION_NAME --region=$REGION --limit=10
 ```
 
 ### 2.2 Look at the data quality
 
-```bash
-bq query --nouse_legacy_sql '
-SELECT country, COUNT(*) AS rows, MIN(quantity) AS min_qty, COUNTIF(product = "") AS empty_product
-FROM lab.orders_raw GROUP BY country ORDER BY country'
-```
+Run this query in the **BigQuery console**:
+
+1. Open the [BigQuery console](https://console.cloud.google.com/bigquery) and check that your project is selected at the top.
+2. In the **Explorer** panel, expand your project → dataset `lab` → table `orders_raw`. Have a look at the **Schema** and **Preview** tabs.
+3. Click **＋** (*Untitled query*) to open a new query editor and paste:
+   ```sql
+   SELECT
+     country,
+     COUNT(*)                AS total_rows,
+     MIN(quantity)           AS min_qty,
+     COUNTIF(product = "")   AS empty_product
+   FROM lab.orders_raw
+   GROUP BY country
+   ORDER BY country
+   ```
+4. Click **▶ Run** and look at the **Query results** at the bottom.
 
 Notice anything odd? Look at the country codes, the minimum quantities and the empty products.
 
@@ -93,6 +136,15 @@ Run the `COUNT(*)` query again. **No new rows arrive.** Find out why in the logs
 The function trusts its input: dirty rows reach BigQuery, and a single bad number makes it fail for the whole file.
 
 1. Complete the `TODO` in `clean_row()` in `function/on_upload/main.py`.
+
+   `clean_row` is a Python **function**. `on_upload` calls it once for every row of the CSV:
+   ```python
+   def clean_row(row: dict) -> dict | None:
+   ```
+   - **Input** (`row: dict`): one CSV row as a dictionary. All values arrive as **text**, for example `{"country": " es", "quantity": "abc", ...}`.
+   - **Output** (`-> dict | None`): the clean row with the right types, or `None` to **drop** that row.
+
+   `on_upload` only loads into BigQuery the rows that are not `None`. So if `clean_row` returns `None` for a bad row, only that row is lost; if it raises an error (like `int("abc")`), the whole file is lost.
 2. Test it locally before deploying:
    ```bash
    pip install -r function/on_upload/requirements.txt pytest
@@ -127,8 +179,12 @@ Do the `orders`, `units` and `revenue` numbers make sense? They are all zero: th
 
 ### 🧩 Challenge 2 · Compute the KPIs
 
-1. Complete the `TODO` in `job/daily_kpis/kpis.sql` (`orders`, `units`, `revenue`).
-   Tip: test the `SELECT` in the BigQuery console first, replacing `@task_count` with `1` and `@task_index` with `0`.
+1. Complete the `TODO` in `job/daily_kpis/kpis.sql`: replace the three `0` (`orders`, `units`, `revenue`) with the real calculations.
+
+   💡 **Test it first in the BigQuery console.** The words starting with `@` are **parameters**: when the job runs, `main.py` fills them in (`@task_index` = 0, 1 or 2 · `@task_count` = 3 · `@execution` = execution name). In the console nobody fills them, so you must replace them by hand:
+   - Copy **only the `SELECT ... GROUP BY` part**, without the `INSERT INTO` line (otherwise you would write test rows into `daily_kpis`).
+   - Replace `@execution` with `'test'`, `@task_count` with `1` and `@task_index` with `0`. With `MOD(..., 1) = 0` the filter is always true, so you see **all** countries, as if a single task did all the work.
+   - When the results make sense, copy only your three calculations back into `kpis.sql` and **leave the `@` parameters as they are**.
 2. Deploy and run:
    ```bash
    bash deploy/02_job.sh
@@ -200,21 +256,8 @@ Check in **Cloud Run → Jobs → daily-kpis → Executions** that a new executi
 1. Why is the KPI calculation a **job** and not a **service**? And why is ingestion a **function**?
 2. Each component has its own service account. What could happen if all three used the same one with the `Editor` role?
 3. The dashboard reads `daily_kpis` and not `orders_raw`. What is the advantage, in cost and in speed?
-4. The dashboard was deployed with `--allow-unauthenticated`. What is the risk in a real company? How would you protect it?
+4. The dashboard was deployed as public (`--no-invoker-iam-check`: anyone with the URL can open it). What is the risk in a real company? How would you protect it?
 5. If you upload the same CSV twice, what happens to the data? How would you prevent it?
-
----
-
-## Submission
-
-A document (PDF or link) with:
-
-- [ ] **Challenge 1:** screenshot of `pytest` with all tests green, and the number of dropped rows.
-- [ ] **Challenge 2:** your `kpis.sql` and the answer to the task question.
-- [ ] **Challenge 3:** screenshot of the dashboard with the **3 charts**.
-- [ ] **Challenge 4:** screenshot of the 90/10 traffic split, and the rollback answer.
-- [ ] **Challenge 5:** answers to 5a and 5b.
-- [ ] Answers to the 5 questions to think about.
 
 ---
 
@@ -223,16 +266,3 @@ A document (PDF or link) with:
 ```bash
 bash setup/99_cleanup.sh
 ```
-
----
-
-## Troubleshooting
-
-| Symptom | Solution |
-|---|---|
-| `PERMISSION_DENIED` right after setup | IAM permissions take 1–2 minutes to propagate. Wait and try again. |
-| The function deployment fails with an Eventarc or Pub/Sub error | Wait a couple of minutes after enabling the APIs and run `deploy/01_function.sh` again. |
-| `gcloud run deploy --source` fails while building | Check that setup granted the `cloudbuild.builds.builder` role to the `PROJECT_NUMBER-compute@...` account. |
-| The dashboard says *No KPIs yet* | Run the job (step 3) and reload the page. |
-| No rows reach `orders_raw` | `gcloud functions logs read $FUNCTION_NAME --region=$REGION`: the error will be there. |
-| You want to see the solution deployed | All `deploy/` scripts accept the folder as an argument, for example: `bash deploy/01_function.sh solutions/function/on_upload` |

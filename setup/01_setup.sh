@@ -34,13 +34,28 @@ sleep 10  # give IAM a moment to see the new accounts
 
 echo "== 6. IAM roles (least privilege)"
 grant_project () {  # $1 member, $2 role
-  gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="$1" --role="$2" \
-    --condition=None --quiet >/dev/null
-  echo "   $2 -> $1"
+  # Retries because new service accounts (ours and Google's service agents)
+  # can take a minute or two to become visible to IAM.
+  local err
+  for attempt in 1 2 3 4 5 6; do
+    if err="$(gcloud projects add-iam-policy-binding "$PROJECT_ID" --member="$1" --role="$2" \
+                --condition=None --quiet 2>&1 >/dev/null)"; then
+      echo "   $2 -> $1"
+      return 0
+    fi
+    echo "   ($1 not ready yet, retrying in 20s... $attempt/6)"
+    sleep 20
+  done
+  echo "   ERROR: could not grant $2 to $1:"
+  echo "$err" | tail -n 3
+  echo "   Wait a few minutes and run this script again."
+  return 1
 }
 
 # Cloud Storage publishes the "file created" events through Pub/Sub.
-GCS_AGENT="$(gcloud storage service-agent --project="$PROJECT_ID")"
+# This command also creates the Cloud Storage service agent if it doesn't exist yet.
+# Its output starts with a newline and spaces, so we strip all whitespace.
+GCS_AGENT="$(gcloud storage service-agent --project="$PROJECT_ID" | tr -d '[:space:]')"
 grant_project "serviceAccount:${GCS_AGENT}" roles/pubsub.publisher
 
 # on-upload function: receive events, read the bucket, write to BigQuery.

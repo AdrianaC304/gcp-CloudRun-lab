@@ -21,9 +21,9 @@ SELECT
   order_date,
   country,
   product,
-  0 AS orders,      -- TODO
-  0 AS units,       -- TODO
-  0.0 AS revenue    -- TODO
+  COUNT(DISTINCT order_id)               AS orders,   -- different orders
+  SUM(quantity)                          AS units,    -- total units sold
+  ROUND(SUM(quantity * unit_price), 2)   AS revenue   -- quantity x price, 2 decimals
 FROM `lab.orders_raw`
 WHERE MOD(ABS(FARM_FINGERPRINT(country)), @task_count) = @task_index
 GROUP BY order_date, country, product
