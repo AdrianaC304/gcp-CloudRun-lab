@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Deletes everything created by the lab, so nothing keeps costing money.
 set -uo pipefail
-source "$(dirname "$0")/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 
 read -r -p "This deletes all lab resources in ${PROJECT_ID}. Continue? (y/N) " ok
 [[ "$ok" == "y" ]] || exit 0

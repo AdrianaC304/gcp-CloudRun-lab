@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Cloud Scheduler executes the daily-kpis job every night at 02:00 (Madrid time).
 set -euo pipefail
-source "$(dirname "$0")/../setup/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 
 gcloud run jobs add-iam-policy-binding "$JOB_NAME" --region="$REGION" \
   --member="serviceAccount:${SCHED_SA}" --role=roles/run.invoker --quiet >/dev/null

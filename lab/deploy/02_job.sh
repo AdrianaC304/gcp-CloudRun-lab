@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and deploys the daily-kpis Cloud Run job (3 tasks in parallel).
 set -euo pipefail
-source "$(dirname "$0")/../setup/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 SRC="${1:-job/daily_kpis}"   # pass solutions/job/daily_kpis to deploy the solution
 
 gcloud run jobs deploy "$JOB_NAME" \

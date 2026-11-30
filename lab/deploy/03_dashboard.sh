@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds and deploys the sales-dashboard Cloud Run service (Streamlit).
 set -euo pipefail
-source "$(dirname "$0")/../setup/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 SRC="${1:-service/sales_dashboard}"   # pass solutions/service/sales_dashboard to deploy the solution
 VERSION="${2:-v1}"
 

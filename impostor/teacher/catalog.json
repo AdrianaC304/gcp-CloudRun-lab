@@ -1,0 +1,10 @@
+[
+  {"sku": "SKU-001", "name": "Laptop Pro 14",           "price": 1199.0},
+  {"sku": "SKU-002", "name": "4K Monitor 27",           "price": 349.0},
+  {"sku": "SKU-003", "name": "Noise-cancel Headphones", "price": 229.0},
+  {"sku": "SKU-004", "name": "Mechanical Keyboard",     "price": 89.0},
+  {"sku": "SKU-005", "name": "Webcam HD",               "price": 59.9},
+  {"sku": "SKU-006", "name": "USB-C Hub",               "price": 39.9},
+  {"sku": "SKU-007", "name": "Wireless Mouse",          "price": 24.9},
+  {"sku": "SKU-008", "name": "Laptop Stand",            "price": 34.5}
+]

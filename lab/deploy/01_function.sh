@@ -2,7 +2,8 @@
 # Deploys the on-upload Cloud Run function with a Cloud Storage trigger (Eventarc).
 # Re-run it every time you change function/on_upload/main.py.
 set -euo pipefail
-source "$(dirname "$0")/../setup/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 SRC="${1:-function/on_upload}"   # pass solutions/function/on_upload to deploy the solution
 
 gcloud functions deploy "$FUNCTION_NAME" \

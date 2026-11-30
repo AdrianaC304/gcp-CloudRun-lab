@@ -2,7 +2,8 @@
 # Challenge 4: deploy a new version of the dashboard WITHOUT sending traffic to it,
 # then give it 10% of the users (canary release).
 set -euo pipefail
-source "$(dirname "$0")/../setup/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 SRC="${1:-service/sales_dashboard}"
 
 # 1. New revision with 0% traffic and its own test URL (tag "canary").

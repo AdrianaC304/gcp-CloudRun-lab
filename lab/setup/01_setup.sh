@@ -3,7 +3,8 @@
 # APIs, bucket, BigQuery tables, Artifact Registry repo, service accounts and IAM.
 # Safe to run twice: existing resources are skipped.
 set -euo pipefail
-source "$(dirname "$0")/00_env.sh"
+cd "$(dirname "$0")/.."
+source setup/00_env.sh
 
 echo "== 1. Enabling APIs (takes 1-2 minutes)"
 gcloud services enable \
