@@ -1,7 +1,9 @@
-# GCP Cloud Run
+# Cloud Run Laboratory [![Google Cloud](https://img.shields.io/badge/-Google%20Cloud-4285F4?logo=googlecloud&logoColor=white&labelColor=174EA6)](https://cloud.google.com/run)
 
 Hands-on lab for the **Cloud Run & Cloud Run Functions** session.
 You will build a complete **ingest → transform → visualize** pipeline with the three flavours of Cloud Run. Along the way you will hit **5 challenges** 🧩: each one appears right at the step where you need it, and you must solve it before moving on.
+
+- Professor: [Adriana Campos](https://github.com/AdrianaC304)
 
 ![Architecture](docs/architecture.png)
 
