@@ -2,7 +2,4 @@
 
 # Cloud Run
 
-<img src="https://upload.wikimedia.org/wikipedia/commons/5/51/Google_Cloud_logo.svg" alt="Google Cloud" width="180"/>
-
-
 > **This repository is for putting into practice the theoretical concepts learned in the session.**

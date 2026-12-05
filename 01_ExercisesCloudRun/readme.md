@@ -1,7 +1,5 @@
 # ☁️ Extra Exercises: Cloud Functions & Cloud Run on GCP
 
-![GCP](https://img.shields.io/badge/Platform-Google%20Cloud-blue?style=for-the-badge) 
-
 This repository contains hands-on exercises for Cloud Functions and Cloud Run on Google Cloud Platform. The goal is to learn how to handle Cloud Storage events, call private services with authentication, and develop production-ready serverless functions.
 
 - Professor: [Adriana Campos](https://github.com/AdrianaC304)
