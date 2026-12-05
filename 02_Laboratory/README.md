@@ -44,11 +44,11 @@ You will work from **Visual Studio Code** on your own computer: you edit the cod
 
 ```bash
 git clone https://github.com/<user>/gcp-cloud-run-lab.git
-code gcp-cloud-run-lab/lab
+code gcp-cloud-run-lab/02_Laboratory
 ```
 
-Or in VS Code: **File → Open Folder…** and choose the `lab` folder inside `gcp-cloud-run-lab`.
-Open the integrated terminal with **Terminal → New Terminal** (`` Ctrl+` ``). It starts in the `lab` folder.
+Or in VS Code: **File → Open Folder…** and choose the `02_Laboratory` folder inside `gcp-cloud-run-lab`.
+Open the integrated terminal with **Terminal → New Terminal** (`` Ctrl+` ``). It starts in the `02_Laboratory` folder.
 
 ### 0.3 Log in to Google Cloud
 
@@ -69,7 +69,7 @@ source .venv/bin/activate                # Windows (Git Bash): source .venv/Scri
 
 When VS Code asks *"We noticed a new environment has been created…"*, click **Yes** so it uses `.venv`. You can also choose it with **Ctrl+Shift+P → Python: Select Interpreter**.
 
-> Run **all** commands from the `lab` folder in the VS Code terminal. Every time you open a new terminal, reload the variables with `source setup/00_env.sh` (and `source .venv/bin/activate`).
+> Run **all** commands from the `02_Laboratory` folder in the VS Code terminal. Every time you open a new terminal, reload the variables with `source setup/00_env.sh` (and `source .venv/bin/activate`).
 
 ---
 
