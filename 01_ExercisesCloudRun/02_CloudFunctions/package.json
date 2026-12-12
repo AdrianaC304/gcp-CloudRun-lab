@@ -1,8 +1,8 @@
 {
-  "name": "image-thumbnail-function",
+  "name": "playlist-stats-function",
   "version": "1.0.0",
+  "main": "index.js",
   "dependencies": {
-    "@google-cloud/storage": "^6.10.0",
-    "sharp": "^0.32.1"
+    "@google-cloud/functions-framework": "^3.4.0"
   }
 }

@@ -5,54 +5,6 @@ This repository contains hands-on exercises for Cloud Functions and Cloud Run on
 - Professor: [Adriana Campos](https://github.com/AdrianaC304)
 
 
-## 🔐 Permissions
-
-- Services and functions are **private**. You call them with **your own identity token**, or open them in the browser with `gcloud run services proxy`. We never use `--allow-unauthenticated` or *Allow public access*.
-- Your functions and services do **not** run as you: they run as the **Compute Engine default service account**, `PROJECT_NUMBER-compute@developer.gserviceaccount.com`. In new projects this account has **no roles**, so it can't build images, read buckets or query BigQuery until you grant them.
-
-### ✅ Setup: grant the roles once per project
-
-Run this **once** in your project:
-
-```
-PROJECT_ID=$(gcloud config get-value project)
-PROJECT_NUMBER=$(gcloud projects describe $PROJECT_ID --format='value(projectNumber)')
-COMPUTE_SA="serviceAccount:${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
-
-gcloud services enable compute.googleapis.com --project=$PROJECT_ID
-
-for role in roles/cloudbuild.builds.builder roles/bigquery.jobUser roles/bigquery.dataViewer \
-            roles/storage.objectAdmin roles/eventarc.eventReceiver roles/run.invoker roles/pubsub.publisher; do
-  gcloud projects add-iam-policy-binding $PROJECT_ID --member="$COMPUTE_SA" --role=$role --condition=None --quiet
-done
-
-GCS_AGENT=$(gcloud storage service-agent --project=$PROJECT_ID | tr -d '[:space:]')
-gcloud projects add-iam-policy-binding $PROJECT_ID --member="serviceAccount:${GCS_AGENT}" \
-  --role=roles/pubsub.publisher --condition=None --quiet
-```
-
-| Role (for the Compute default service account) | Needed for |
-|---|---|
-| `cloudbuild.builds.builder` | Building every function and image (all exercises) |
-| `storage.objectAdmin` | Exercise 2: reading and copying images |
-| `eventarc.eventReceiver` + `run.invoker`, and `pubsub.publisher` for the Cloud Storage agent | Exercise 2, part B: the Cloud Storage trigger |
-| `bigquery.jobUser` + `bigquery.dataViewer` | Exercise 4: reading the clients table |
-| `pubsub.publisher` | Exercise 4, optional part |
-
-Check that the roles are there:
-
-```
-gcloud projects get-iam-policy $(gcloud config get-value project) \
-  --flatten="bindings[].members" \
-  --filter="bindings.members:-compute@developer.gserviceaccount.com" \
-  --format="table(bindings.role)"
-```
-
-If you see the roles in the table above, you are ready.
-
-> 💡 Granting project-wide roles to the default account is fine for a lab. In production, create **one service account per service** with only the permissions it needs, as we do in `02_Laboratory`.
-
-
 ## ⚙️ Before you start
 
 Run all commands from the **root of the repository**.
@@ -199,12 +151,13 @@ gcloud run deploy random-joke \
   --function randomJoke \
   --base-image nodejs22 \
   --region $REGION \
-  --no-allow-unauthenticated \
   --revision-suffix v2 \
   --update-env-vars APP_VERSION=v2 \
   --no-traffic \
   --tag canary
 ```
+
+> 💡 We don't repeat `--no-allow-unauthenticated`: the service is already private.
 
 The main URL **still answers with v1.1**: your users don't see v2 yet.
 
@@ -288,10 +241,6 @@ gcloud run services update-traffic random-joke --region $REGION --to-revisions r
 curl -H "Authorization: Bearer $TOKEN" $URL
 ```
 
-The rollback takes **seconds**: nothing is built or deployed again, because the old revision still exists. v2 is still reachable on its tag URL so you can investigate it.
-
-> ❓ Now the traffic is **pinned** to `random-joke-v1-1`. Change something and deploy a `v3` **without** `--no-traffic`. Does v3 receive traffic? Check it with `gcloud run revisions list` and explain why.
-
 ### Clean up
 
 ```
@@ -302,72 +251,119 @@ gcloud run services delete random-joke --region $REGION
 cd ../..
 ```
 
-## Exercise 2: Copy Images Between Buckets
+## Exercise 2: Playlist Statistics from the Console
 
 ### 📌 Description
 
-In this exercise, we will work from the GCP **interface**. The goal is that when an image is uploaded to a bucket, a Cloud Function copies the image from one bucket to another.
+In this exercise you work **only from the GCP console**, without the terminal.
 
-**Part A**: the function has an HTTP trigger and you call it after uploading the image. **Part B** turns it into an automatic Cloud Storage trigger.
+You create a function that works like a **calculator in the cloud**: you send it a list of songs and it returns a summary of that list. It doesn't save anything and doesn't read from anywhere (no buckets, no BigQuery): it only calculates with the data you send it.
 
-### Buckets
+**What you send** (the content of `playlist.json`):
 
-You need to create **two buckets**. Bucket names are **global**: nobody else in the world can use the same name, so start them with your project ID:
-
-- `<PROJECT_ID>-originals`
-- `<PROJECT_ID>-thumbnails`
-
-Both buckets should be regional and located in europe-west1.
-
-### Part A: HTTP trigger
-
-Create a **Cloud Function** in the interface:
-
-- Name: copyimage
-- Region: europe-west1
-- Type:  Node.js 22
-- Trigger:
-  - **Type:** HTTPS
-  - **Authentication:** Require authentication
-- Runtime environment variables:
-  - `DEST_BUCKET` = `<PROJECT_ID>-thumbnails`
-- Code:
-  - Now you can copy the code `index.js` and put it in the interface, the entrypoint is copyImage. 
-  - Copy the code in `package.json`.
-
-Upload an image to the originals bucket, from the interface or with:
-
-```
-gcloud storage cp <YOUR_IMAGE>.jpg gs://${PROJECT_ID}-originals/
+```json
+{
+  "playlist": "Road trip",
+  "songs": [
+    { "title": "Highway Lights", "artist": "The Midnight Drive", "genre": "rock", "seconds": 245 },
+    { "title": "Summer Code",    "artist": "Luna Beats",         "genre": "pop",  "seconds": 198 },
+    ...
+  ]
+}
 ```
 
-Call the function and tell it which file to copy:
+**What you get back:**
 
+```json
+{
+  "playlist": "Road trip",
+  "totalSongs": 5,
+  "totalDuration": "19:03",
+  "averageDuration": "3:49",
+  "longestSong": "Serverless Love (5:01)",
+  "topArtist": "Luna Beats",
+  "genres": { "rock": 2, "pop": 2, "electronic": 1 }
+}
 ```
-URL=$(gcloud functions describe copyimage --gen2 --region $REGION --format='value(serviceConfig.uri)')
-TOKEN=$(gcloud auth print-identity-token)
 
-curl -X POST $URL \
-  -H "Authorization: Bearer $TOKEN" \
-  -H "Content-Type: application/json" \
-  -d "{\"bucket\": \"${PROJECT_ID}-originals\", \"name\": \"<YOUR_IMAGE>.jpg\"}"
-```
+You will learn to:
 
-Check that the image is now in `<PROJECT_ID>-thumbnails`.
+- Create and deploy a function from the console, with the inline code editor.
+- Test it from the console.
+- Read its **logs** and see the difference between a correct answer (`200`) and a caller error (`400`).
+- Change its **configuration** (an environment variable) and its **code** from the console.
 
-### Part B: Cloud Storage trigger
+The files are in `01_ExercisesCloudRun/02_CloudFunctions`:
 
-Edit the function and change the trigger:
+| File | What it is |
+|---|---|
+| `index.js` | The code of the function |
+| `package.json` | Its dependencies |
+| `playlist.json` | An example playlist to test it |
 
-- **Type:** Cloud Storage  
-- **Event type:** `google.cloud.storage.object.v1.finalized`  
-- **Bucket :** `<PROJECT_ID>-originals`  
+> 💡 The names of the buttons can change a little depending on the language of the console. The Spanish name is in brackets.
 
-You don't need to change the code: with this trigger, the event arrives with `bucket` and `name` at the root of the body, just like the JSON you sent with `curl` in part A.
+### Step 1: Create the function
 
-Upload another image to the originals bucket: now it is copied **automatically**.
+1. In the search bar at the top of the console, type **Cloud Run** and open it.
+2. Click **Write a function** (*Escribir una función*).
+3. Fill in the form:
+   - **Service name:** `playlist-stats`
+   - **Region:** `europe-west1`
+   - **Runtime:** `Node.js 22`
+   - **Authentication:** **Require authentication** (*Requerir autenticación*)
+4. Open **Containers, Volumes, Networking, Security** (*Contenedores, volúmenes, redes y seguridad*), go to the **Variables & Secrets** tab (*Variables y secretos*) and add a variable:
+   - Name: `MAX_SONGS`
+   - Value: `50`
+5. Click **Create** (*Crear*).
 
-> 💡 The trigger needs Cloud Storage to publish events to Pub/Sub, and Eventarc to invoke your function. If it fails with a permissions error, check the roles in **🔐 Permissions → Setup**.
+### Step 2: Add the code
+
+A code editor opens inside the console, with two example files:
+
+1. In `index.js`, delete everything and paste the content of `index.js` from this folder.
+2. In `package.json`, delete everything and paste the content of `package.json` from this folder.
+3. In **Function entry point** (*Punto de entrada de la función*), write `playlistStats`. It must match the name in the code: `functions.http('playlistStats', ...)`.
+4. Click **Save and redeploy** (*Guardar y volver a implementar*) and wait for the green check (1–2 minutes).
+
+### Step 3: Test it
+
+1. At the top of the function page, click **Test** (*Prueba*, the ▶ button).
+2. A panel opens where you write what you send to the function. Paste the content of `playlist.json`.
+3. Run the test. If the panel gives you a `curl` command, run it in **Cloud Shell**, the terminal that opens inside the browser.
+4. You get the summary of the playlist shown above.
+5. Run the test again, sending only `{}`. Now you get an error `400`: what you sent is not a playlist.
+
+> ❓ Why is a `400` better than a `500` here? Who made the mistake: the function or the caller?
+
+### Step 4: Read the logs
+
+1. Open the **Observability → Logs** tab (*Observabilidad → Registros*).
+2. Find the line `Playlist "Road trip" analysed: 5 songs, 19:03`. It is written by the `console.log` in the code.
+3. Find the warning `Invalid request body`, from the test with `{}`.
+
+Every `console.log` and `console.warn` in the code ends up here. This is the first place to look when a function doesn't work.
+
+### Step 5: Change the configuration without touching the code
+
+The function rejects playlists with more songs than `MAX_SONGS`.
+
+1. Click **Edit & deploy new revision** (*Editar e implementar nueva revisión*).
+2. In **Variables & Secrets**, change `MAX_SONGS` to `3` and click **Deploy** (*Implementar*).
+3. Test again with `playlist.json`. Now you get an error: the playlist has 5 songs and the limit is 3.
+4. Open the **Revisions** tab (*Historial de revisión*): there are **two revisions**, one for each configuration. It's the same idea as Exercise 1, but from the console.
+5. Set `MAX_SONGS` back to `50`.
+
+### Step 6: Change the code (challenge)
+
+1. Open the **Source** tab (*Fuente*) and edit `index.js` so the response also includes:
+   - `shortestSong`: the shortest song, in the same format as `longestSong`.
+   - `artists`: the number of **different** artists in the playlist.
+2. Click **Save and redeploy**, test it, and check that a new revision appears.
+
+### Step 7: Clean up
+
+In the **Cloud Run** list, select `playlist-stats` and click **Delete** (*Borrar*).
 
 
 ## Exercise 3: Generate a Message
@@ -380,26 +376,19 @@ A Cloud Run service is **private by default**: only identities with permission t
 cd 01_ExercisesCloudRun/03_CloudRun
 ```
 
-Build the Docker Image
-
-```
-gcloud builds submit --tag $REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/hello-flask:latest .
-```
-
-Confirm the Image was Created
-
-```
-gcloud artifacts docker images list $REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY
-```
-
-Deploy the Cloud Run Service
+Build the image and deploy the Cloud Run service with **one command**. Because the folder has a `Dockerfile`, `--source .` uses it to build the image:
 
 ```
 gcloud run deploy hello-flask \
-  --image $REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/hello-flask:latest \
-  --platform managed \
+  --source . \
   --region $REGION \
   --no-allow-unauthenticated
+```
+
+Confirm the image was created. `--source` stores it in the Artifact Registry repository `cloud-run-source-deploy`:
+
+```
+gcloud artifacts docker images list $REGION-docker.pkg.dev/$PROJECT_ID/cloud-run-source-deploy
 ```
 
 Now we are going to generate a token to test how to connect to it using authentication:
@@ -470,7 +459,7 @@ gcloud run deploy users-api \
 
 **Who reads BigQuery?**
 
-Your service runs as the **Compute default service account**, not as you. To read the table, that account needs **BigQuery Job User** and **BigQuery Data Viewer**, which you granted in **🔐 Permissions → Setup**. If `/users` returns an error 500 and the logs say `Access Denied`, check those roles.
+Your service runs as the **Compute default service account**, not as you. To read the table, that account needs **BigQuery Job User** and **BigQuery Data Viewer**. If `/users` returns an error 500 and the logs say `Access Denied`, that account is missing those roles.
 
 Access All Client Identifiers from the Terminal. Generate an identity token:
 
@@ -495,7 +484,7 @@ FastAPI also generates interactive documentation. Open it with the proxy: `gclou
 
 As an extra exercise within Exercise 4, you can implement the following architecture.   In this case, you need to **edit the `main.py` file** so that after reading from BigQuery, it inserts all user identifiers into a **Pub/Sub topic**. Additionally, you need to **modify the function deployment** to set up a **trigger** so that the Cloud Run service executes **every time a new client is inserted**.  
 
-You can create the Pub/Sub topic yourself. Publishing to it from the service needs `roles/pubsub.publisher` for the Compute default service account (granted in **🔐 Permissions → Setup**).
+You can create the Pub/Sub topic yourself. Publishing to it from the service needs `roles/pubsub.publisher` for the Compute default service account.
 
 | Database (BigQuery) | >> | API (Cloud Run) | >> | Event Generator | >> | Pub/Sub |
 
